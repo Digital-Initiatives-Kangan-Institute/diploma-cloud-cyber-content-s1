@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Hello, microservice</title>
+  <style>
+
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+
+ul.task-list[class]{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+font-size: inherit;
+width: 0.8em;
+margin: 0 0.8em 0.2em -1.6em;
+vertical-align: middle;
+}
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+  <style type="text/css">@page { size: A4; margin: 18mm 16mm; }
+body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1a1a1a; max-width: none; }
+h1 { font-size: 22pt; margin: 0 0 6pt; color: #12355b; }
+h2 { font-size: 14pt; color: #12355b; border-bottom: 1.5px solid #12355b; padding-bottom: 2pt; margin-top: 18pt; break-after: avoid; }
+h3 { font-size: 12pt; color: #12355b; margin-top: 14pt; break-after: avoid; }
+pre { background: #f4f6f8; border: 1px solid #d8dde3; border-radius: 4px; padding: 7pt 9pt; font-size: 9pt; line-height: 1.35; white-space: pre-wrap; break-inside: avoid; }
+code { font-family: Menlo, Consolas, monospace; font-size: 9pt; }
+p code, li code { background: #f4f6f8; padding: 0 2pt; border-radius: 2px; }
+blockquote { border-left: 4px solid #d4a017; background: #fdf8e8; margin: 10pt 0; padding: 6pt 10pt; }
+blockquote p { margin: 0; }
+hr { border: none; border-top: 1px solid #ccc; margin: 16pt 0; }
+li { margin: 2pt 0; }
+@media screen { body { max-width: 50em; margin: 0 auto; padding: 2em 1.5em; } }
+</style>
+</head>
+<body>
+<h1 id="hello-microservice">Hello, microservice</h1>
+<p>A step-by-step exercise to see how a microservice actually works
+before you design one.</p>
+<p>You will build a service with <strong>one job</strong>: someone sends
+it a name, it records a greeting, and anyone can read the greetings
+back. You build it one piece at a time, and you check each piece works
+before you add the next.</p>
+<pre><code>you ──HTTP──▶ API Gateway ──▶ Lambda ──▶ DynamoDB
+              (the contract)  (the job)  (its own data)</code></pre>
+<p><strong>Time:</strong> about 40 minutes, plus the extensions if you
+finish early. <strong>Where:</strong> the AWS Learner Lab.</p>
+<p><strong>How to use this sheet:</strong> do every numbered step, in
+order, exactly as written. After most steps there is a ✅ <strong>You
+should see</strong> line. If what you see doesn’t match, stop and fix it
+before you go on, or put your hand up. The 💭 questions are for thinking
+about what you just saw. Jot down an answer, because you’ll use them in
+Step 6.</p>
+<hr />
+<h2 id="step-0-get-into-aws-3-min">Step 0 · Get into AWS (~3 min)</h2>
+<ol type="1">
+<li>Open the Learner Lab and click <strong>Start Lab</strong>.</li>
+<li>Wait until the dot next to <strong>AWS</strong> turns
+<strong>green</strong>.</li>
+<li>Click <strong>AWS</strong>. The AWS console opens in a new tab.</li>
+<li>Look at the top-right of the console, next to your account name. It
+must say <strong>N. Virginia</strong>. If it doesn’t, click it and
+choose <strong>US East (N. Virginia) us-east-1</strong>.</li>
+</ol>
+<p>✅ <strong>You should see:</strong> the AWS console home page, with
+<strong>N. Virginia</strong> in the top-right.</p>
+<hr />
+<h2 id="step-1-a-function-that-says-hello-7-min">Step 1 · A function
+that says hello (~7 min)</h2>
+<ol type="1">
+<li>In the search bar at the top of the console, type
+<strong>Lambda</strong> and click <strong>Lambda</strong>.</li>
+<li>Click <strong>Create function</strong>.</li>
+<li>Leave <strong>Author from scratch</strong> selected.</li>
+<li><strong>Function name:</strong> type <code>hello-svc</code></li>
+<li><strong>Runtime:</strong> choose <strong>Python 3.12</strong>.</li>
+<li>Click <strong>Change default execution role</strong> to expand
+it.</li>
+<li>Select <strong>Use an existing role</strong>.</li>
+<li><strong>Existing role:</strong> choose
+<strong>LabRole</strong>.</li>
+<li>Click <strong>Create function</strong> at the bottom right.</li>
+</ol>
+<p>✅ <strong>You should see:</strong> a green banner saying the
+function was created, and a code editor containing
+<code>lambda_function.py</code>.</p>
+<ol start="10" type="1">
+<li><p>In the code editor, select everything in
+<code>lambda_function.py</code> and delete it.</p></li>
+<li><p>Type (or paste) exactly this:</p>
+<p>```python import json</p></li>
+</ol>
+<p>def lambda_handler(event, context): return {“statusCode”: 200,
+“body”: “Hello, world”} ```</p>
+<ol start="12" type="1">
+<li>Click <strong>Deploy</strong>.</li>
+</ol>
+<p>✅ <strong>You should see:</strong> a message saying the function was
+updated successfully.</p>
+<ol start="13" type="1">
+<li>Click <strong>Test</strong>.</li>
+<li>If you’re asked to create a test event: <strong>Event name</strong>
+<code>hello-test</code>, leave the JSON as it is, and click
+<strong>Save</strong>. Then click <strong>Test</strong> again.</li>
+</ol>
+<p>✅ <strong>You should see:</strong> an <strong>Execution
+result</strong> with <code>&quot;statusCode&quot;: 200</code> and
+<code>&quot;body&quot;: &quot;Hello, world&quot;</code>.</p>
+<p>💭 You didn’t start a server. Who is running this code, and when does
+it run?</p>
+<hr />
+<h2 id="step-2-give-it-a-front-door-5-min">Step 2 · Give it a front door
+(~5 min)</h2>
+<ol type="1">
+<li>Scroll up to the <strong>Function overview</strong> box at the top
+of the page.</li>
+<li>Click <strong>+ Add trigger</strong>.</li>
+<li><strong>Select a source:</strong> choose <strong>API
+Gateway</strong>.</li>
+<li>Select <strong>Create a new API</strong>.</li>
+<li><strong>API type:</strong> select <strong>HTTP API</strong>.</li>
+<li><strong>Security:</strong> choose <strong>Open</strong>.</li>
+<li>Click <strong>Add</strong>.</li>
+</ol>
+<p>✅ <strong>You should see:</strong> the Function overview now shows
+<strong>API Gateway</strong> connected to <code>hello-svc</code>.</p>
+<ol start="8" type="1">
+<li>Click the <strong>Configuration</strong> tab, then
+<strong>Triggers</strong> in the left-hand menu.</li>
+<li>Find <strong>API endpoint</strong>. It looks like
+<code>https://abc123.execute-api.us-east-1.amazonaws.com/default/hello-svc</code>.</li>
+<li>Copy that whole URL and paste it into a notepad. You will need it
+again.</li>
+<li>Paste the URL into a new browser tab and press Enter.</li>
+</ol>
+<p>✅ <strong>You should see:</strong> <code>Hello, world</code> in the
+browser.</p>
+<p>💭 Your browser has no idea Lambda exists. What does it actually know
+about this service?</p>
+<hr />
+<h2 id="step-3-give-it-its-own-data-5-min">Step 3 · Give it its own data
+(~5 min)</h2>
+<ol type="1">
+<li>Open a new browser tab with the AWS console. In the search bar, type
+<strong>DynamoDB</strong> and click <strong>DynamoDB</strong>.</li>
+<li>In the left-hand menu, click <strong>Tables</strong>.</li>
+<li>Click <strong>Create table</strong>.</li>
+<li><strong>Table name:</strong> type <code>hello-greetings</code></li>
+<li><strong>Partition key:</strong> type <code>id</code> and leave the
+type as <strong>String</strong>.</li>
+<li>Leave <strong>Table settings</strong> on <strong>Default
+settings</strong>.</li>
+<li>Click <strong>Create table</strong> at the bottom.</li>
+</ol>
+<p>✅ <strong>You should see:</strong> <code>hello-greetings</code> in
+the list with status <strong>Creating</strong>. Wait until it changes to
+<strong>Active</strong>. Refresh the page if you need to.</p>
+<hr />
+<h2 id="step-4-connect-the-function-to-its-data-7-min">Step 4 · Connect
+the function to its data (~7 min)</h2>
+<ol type="1">
+<li>Go back to the Lambda tab with <code>hello-svc</code> open.</li>
+<li>Click the <strong>Configuration</strong> tab, then
+<strong>Environment variables</strong> in the left-hand menu.</li>
+<li>Click <strong>Edit</strong>, then <strong>Add environment
+variable</strong>.</li>
+<li><strong>Key:</strong> <code>TABLE</code> <strong>Value:</strong>
+<code>hello-greetings</code></li>
+<li>Click <strong>Save</strong>.</li>
+</ol>
+<p>✅ <strong>You should see:</strong> <code>TABLE</code> =
+<code>hello-greetings</code> listed under Environment variables.</p>
+<ol start="6" type="1">
+<li><p>Click the <strong>Code</strong> tab.</p></li>
+<li><p>Select everything in <code>lambda_function.py</code> and delete
+it.</p></li>
+<li><p>Paste exactly this:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> json, os, uuid, datetime</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> boto3</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>table <span class="op">=</span> boto3.resource(<span class="st">&quot;dynamodb&quot;</span>).Table(os.environ[<span class="st">&quot;TABLE&quot;</span>])</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> lambda_handler(event, context):</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> event[<span class="st">&quot;requestContext&quot;</span>][<span class="st">&quot;http&quot;</span>][<span class="st">&quot;method&quot;</span>] <span class="op">==</span> <span class="st">&quot;POST&quot;</span>:</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>        name <span class="op">=</span> json.loads(event.get(<span class="st">&quot;body&quot;</span>) <span class="kw">or</span> <span class="st">&quot;</span><span class="sc">{}</span><span class="st">&quot;</span>).get(<span class="st">&quot;name&quot;</span>)</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="kw">not</span> name:</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> {<span class="st">&quot;statusCode&quot;</span>: <span class="dv">400</span>,</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>                    <span class="st">&quot;body&quot;</span>: json.dumps({<span class="st">&quot;error&quot;</span>: <span class="st">&quot;name is required&quot;</span>})}</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>        item <span class="op">=</span> {<span class="st">&quot;id&quot;</span>: <span class="bu">str</span>(uuid.uuid4()), <span class="st">&quot;name&quot;</span>: name,</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>                <span class="st">&quot;at&quot;</span>: datetime.datetime.now(datetime.timezone.utc).isoformat()}</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>        table.put_item(Item<span class="op">=</span>item)</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> {<span class="st">&quot;statusCode&quot;</span>: <span class="dv">201</span>, <span class="st">&quot;body&quot;</span>: json.dumps(item)}</span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {<span class="st">&quot;statusCode&quot;</span>: <span class="dv">200</span>, <span class="st">&quot;body&quot;</span>: json.dumps(table.scan(Limit<span class="op">=</span><span class="dv">20</span>)[<span class="st">&quot;Items&quot;</span>])}</span></code></pre></div></li>
+<li><p>Click <strong>Deploy</strong>.</p></li>
+</ol>
+<p>✅ <strong>You should see:</strong> a message saying the function was
+updated successfully.</p>
+<blockquote>
+<p><strong>Don’t click Test from here on.</strong> The console’s test
+event doesn’t look like a real web request, so the function will fail on
+it. You’ll test through the API instead, in the next step.</p>
+</blockquote>
+<p>💭 Read the code. A <code>POST</code> does one thing, and anything
+else does another. What is each one for?</p>
+<hr />
+<h2 id="step-5-use-it-10-min">Step 5 · Use it (~10 min)</h2>
+<ol type="1">
+<li><p>In the console’s top bar, click the <strong>CloudShell</strong>
+icon (it looks like <code>&gt;_</code>). A terminal opens at the bottom
+of the page. The first time, it takes a minute to start.</p></li>
+<li><p>Type this, pasting <strong>your</strong> API endpoint from Step 2
+after the <code>=</code> with no spaces, then press Enter:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="va">URL</span><span class="op">=</span>https://abc123.execute-api.us-east-1.amazonaws.com/default/hello-svc</span></code></pre></div></li>
+<li><p>Record a greeting. Copy the whole line, paste it, and press
+Enter:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-i</span> <span class="at">-X</span> POST <span class="st">&quot;</span><span class="va">$URL</span><span class="st">&quot;</span> <span class="at">-H</span> <span class="st">&quot;Content-Type: application/json&quot;</span> <span class="at">-d</span> <span class="st">&#39;{&quot;name&quot;:&quot;Sam&quot;}&#39;</span></span></code></pre></div></li>
+</ol>
+<p>✅ <strong>You should see:</strong> <code>HTTP/2 201</code> near the
+top, and at the bottom a line containing an <code>id</code>,
+<code>&quot;name&quot;: &quot;Sam&quot;</code> and a timestamp.</p>
+<ol start="4" type="1">
+<li><p>Read the greetings back:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-i</span> <span class="st">&quot;</span><span class="va">$URL</span><span class="st">&quot;</span></span></code></pre></div></li>
+</ol>
+<p>✅ <strong>You should see:</strong> <code>HTTP/2 200</code>, and a
+list containing your greeting.</p>
+<ol start="5" type="1">
+<li><p>Send a greeting with no name:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-i</span> <span class="at">-X</span> POST <span class="st">&quot;</span><span class="va">$URL</span><span class="st">&quot;</span> <span class="at">-H</span> <span class="st">&quot;Content-Type: application/json&quot;</span> <span class="at">-d</span> <span class="st">&#39;{}&#39;</span></span></code></pre></div></li>
+</ol>
+<p>✅ <strong>You should see:</strong> <code>HTTP/2 400</code> and
+<code>name is required</code>.</p>
+<ol start="6" type="1">
+<li>Go to the DynamoDB tab. In the left-hand menu, click <strong>Explore
+items</strong>, then click <code>hello-greetings</code>.</li>
+</ol>
+<p>✅ <strong>You should see:</strong> a row for <code>Sam</code>, with
+the same <code>id</code> the first command returned.</p>
+<ol start="7" type="1">
+<li>Send two or three more greetings with different names, then read
+them back again.</li>
+</ol>
+<p>💭 Three requests, three different status codes. Who decided what
+each one would be?</p>
+<hr />
+<h2 id="step-6-pull-it-apart-10-min-in-pairs">Step 6 · Pull it apart
+(~10 min, in pairs)</h2>
+<p>Answer these together, using what you actually saw.</p>
+<ol type="1">
+<li><strong>The contract.</strong> Write down exactly what a caller
+sends and what it gets back, for success and for each kind of failure.
+That is the whole interface. What else would a caller need to know?</li>
+<li><strong>Owning its data.</strong> Only your function touches the
+table. What would go wrong if a second system started writing to the
+table directly?</li>
+<li><strong>Duplicates.</strong> Send the exact same <code>POST</code>
+twice. How many rows do you get? If this were an audit log, is that what
+you’d want? What would the request need to contain so the service could
+tell a repeat from a new event?</li>
+<li><strong>Failure.</strong> Suppose DynamoDB was slow for a minute.
+What would the caller experience? What could you put between the
+function and the table so the caller isn’t kept waiting?</li>
+<li><strong>Scale.</strong> A thousand people send a <code>POST</code>
+at the same moment. What do <em>you</em> have to do to handle that?</li>
+</ol>
+<hr />
+<h2 id="extensions-if-you-finish-early">Extensions — if you finish
+early</h2>
+<p>These give you less help. Each one builds on the service you already
+have. Do them in any order. Test each change with <code>curl</code> the
+way you did in Step 5.</p>
+<h3 id="extension-a-see-inside-the-service">Extension A · See inside the
+service</h3>
+<p>Every time the function runs, it writes a log.</p>
+<ol type="1">
+<li>In your function, open the <strong>Monitor</strong> tab and click
+<strong>View CloudWatch logs</strong>.</li>
+<li>Open the most recent log stream. Find the <code>START</code>,
+<code>END</code> and <code>REPORT</code> lines for one request.</li>
+<li>Add <code>print(json.dumps(event))</code> as the first line inside
+<code>lambda_handler</code>. <strong>Deploy</strong>, then send a
+request.</li>
+<li>Find the printed event in the newest log stream.</li>
+</ol>
+<p>💭 Find the HTTP method, the path and the body inside the event. How
+much of the original request does your function actually get to see? How
+long did the request take, and how much was billed?</p>
+<h3 id="extension-b-fetch-one-greeting">Extension B · Fetch one
+greeting</h3>
+<p>Add a way to get a single greeting by its <code>id</code>:
+<code>curl -i &quot;$URL?id=&lt;an id from Step 5&gt;&quot;</code></p>
+<p><strong>Hints:</strong></p>
+<ul>
+<li>The query string arrives in
+<code>event.get(&quot;queryStringParameters&quot;)</code>. It’s <code>None</code>
+when there isn’t one.</li>
+<li><code>table.get_item(Key={&quot;id&quot;: the_id})</code> returns a dict. The
+greeting is under <code>&quot;Item&quot;</code>, and that key is missing if
+nothing was found.</li>
+<li>What should the status code be when the <code>id</code> doesn’t
+exist?</li>
+</ul>
+<h3 id="extension-c-stop-the-duplicates-answers-step-6-question-3">Extension
+C · Stop the duplicates (answers Step 6, question 3)</h3>
+<p>Make the <strong>caller</strong> supply the <code>id</code>, so that
+sending the same greeting twice stores it only once.</p>
+<p><strong>Hints:</strong></p>
+<ul>
+<li>Read <code>id</code> from the request body instead of generating it
+with <code>uuid</code>. Return <code>400</code> if it’s missing.</li>
+<li><code>put_item</code> takes a condition that makes the write fail if
+the row already exists:
+<code>ConditionExpression=&quot;attribute_not_exists(id)&quot;</code></li>
+<li>A failed condition raises
+<code>table.meta.client.exceptions.ConditionalCheckFailedException</code>.
+Catch it.</li>
+<li>When a duplicate arrives, should the caller get an error, or a
+success that says “already have it”? Decide, and be able to say
+why.</li>
+</ul>
+<h3 id="extension-d-put-a-queue-in-the-middle-answers-step-6-question-4">Extension
+D · Put a queue in the middle (answers Step 6, question 4)</h3>
+<p>Split the service in two so the caller never waits on the
+database:</p>
+<pre><code>you ──▶ API Gateway ──▶ hello-svc ──▶ SQS queue ──▶ hello-writer ──▶ DynamoDB
+                        (accepts)                   (stores)</code></pre>
+<p><strong>Hints:</strong></p>
+<ul>
+<li>Create a <strong>Standard</strong> SQS queue called
+<code>hello-queue</code>.</li>
+<li>Change <code>hello-svc</code> so a <code>POST</code> sends the
+greeting to the queue with
+<code>boto3.client(&quot;sqs&quot;).send_message(QueueUrl=..., MessageBody=json.dumps(item))</code>
+and returns <code>202</code> instead of writing to the table.</li>
+<li>Create a second function, <code>hello-writer</code> (Python 3.12,
+<strong>LabRole</strong>). Add a trigger with <strong>SQS</strong> as
+the source and choose <code>hello-queue</code>.</li>
+<li><code>hello-writer</code> receives <code>event[&quot;Records&quot;]</code>.
+Each record’s <code>&quot;body&quot;</code> is one greeting to
+<code>put_item</code>.</li>
+</ul>
+<p>💭 The <code>POST</code> now returns <code>202</code>, not
+<code>201</code>. What exactly is the service promising the caller now?
+What happens to a greeting if <code>hello-writer</code> is broken for
+ten minutes?</p>
+<hr />
+<h2 id="clean-up">Clean up</h2>
+<p>Delete everything you built. Leaving it running uses your lab
+budget.</p>
+<ol type="1">
+<li><strong>API Gateway</strong> → <strong>APIs</strong> → select
+<code>hello-svc-API</code> → <strong>Delete</strong></li>
+<li><strong>Lambda</strong> → <strong>Functions</strong> → select
+<code>hello-svc</code> (and <code>hello-writer</code>, if you made it) →
+<strong>Actions</strong> → <strong>Delete</strong></li>
+<li><strong>DynamoDB</strong> → <strong>Tables</strong> → select
+<code>hello-greetings</code> → <strong>Delete</strong></li>
+<li><strong>SQS</strong> → select <code>hello-queue</code>, if you made
+it → <strong>Delete</strong></li>
+</ol>
+<p>For each delete, follow the confirmation prompt (usually typing
+<code>confirm</code> or the resource’s name).</p>
+</body>
+</html>
