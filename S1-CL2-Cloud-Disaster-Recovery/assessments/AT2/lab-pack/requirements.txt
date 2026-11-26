@@ -1,0 +1,5 @@
+# Local test harness for the AT2 lab-pack — NOT needed to deploy (the Lambda runtime supplies boto3).
+# From this folder:  python -m venv venvs/test && venvs/test/bin/python -m pip install -r requirements.txt
+cfn-lint
+boto3
+pytest

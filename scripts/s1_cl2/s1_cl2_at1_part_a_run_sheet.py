@@ -616,8 +616,11 @@ DESIGN = [
                 "arrives twice. Someone building either side from your contract alone should not have "
                 "to ask you a question.",
          uoc=["ICTCLD503 PC 2.3", "ICTCLD503 KE 4"],
-         standard="the contract specifies the request (method, payload fields, types), the responses "
-                  "including a failure response, and how duplicates are handled. Cohesion and loose "
+         standard="the contract specifies the request (method, payload fields, types), the response, "
+                  "what becomes of an event that breaks the contract, and how duplicates are "
+                  "handled. Validating behind the queue or at the endpoint are both sound if the "
+                  "contract says which, and so what the response does and does not promise. "
+                  "Cohesion and loose "
                   "coupling — KE 4's first bullet — are evidenced by the contract being the ONLY "
                   "coupling: the website knows the endpoint and nothing about the queue, the "
                   "function or the store.",
@@ -633,8 +636,10 @@ DESIGN = [
                  ["Success response", "accepted, queued for writing",
                   "the website is told it was received, not that it was stored — that is the "
                   "decoupling"],
-                 ["Failure response", "malformed request rejected with a clear error",
-                  "the producer can log and move on"],
+                 ["Invalid event", "received like any other; the service checks it behind the queue, "
+                                   "rejects and logs it, and never stores it",
+                  "the website is never held up by validation — so the success response cannot "
+                  "mean the event was valid"],
                  ["Duplicates", "the event id is the idempotency key; a repeat is ignored",
                   "a re-delivered message must not create a second audit record"]])),
 

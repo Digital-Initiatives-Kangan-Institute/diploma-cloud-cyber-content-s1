@@ -40,6 +40,8 @@ The notation `[scenario: ap-south-1 | deploy: us-east-1]` is used throughout per
 region-substitution standard — the design stays multi-region, the deploy is single-region.
 """
 
+from pathlib import Path
+
 from helpers import run_sheet as R  # noqa: E402  (the shared workbook engine, in the umbrella)
 
 SITE = "https://yat.timbaird.com"
@@ -157,7 +159,9 @@ WEBHOOK_CONTRACT = [
     '  "source_ip":   "203.0.113.7"            # the client IP the event came from',
     "}",
     "",
-    "Responses:   200 = accepted and queued for writing      400 = malformed request",
+    "Response:    200 = received and queued for writing",
+    "             The API does not check the body. The function checks each event as it",
+    "             reads the queue; an invalid event is rejected and logged, never written.",
 ]
 
 HANDLER_SUMMARY = [
@@ -173,6 +177,12 @@ HANDLER_SUMMARY = [
     ("Runtime note", "boto3 is provided by the Lambda runtime — there are no dependencies to "
                      "package"),
 ]
+
+# The paste-ready Code: block — handler.py inline. Read from the lab-pack, whose tests hold it
+# byte-identical to handler.py, so the workbook can never carry a stale copy.
+HANDLER_CODE_BLOCK = (Path(__file__).resolve().parents[2] / "S1-CL2-Cloud-Disaster-Recovery" /
+                      "assessments" / "AT2" / "lab-pack" / "handler-code-block.yaml"
+                      ).read_text(encoding="utf-8").splitlines()
 
 # ---------------------------------------------------------------- the tasks
 
@@ -513,19 +523,20 @@ TASKS = [
                 "contract — a missing field or an invalid cohort — and record what happens to it.",
          uoc=["ICTCLD503 PC 3.3", "ICTCLD503 PE 3", "ICTCLD505 PE 3"],
          standard="a valid event is posted and the resulting record is shown in the table; an "
-                  "invalid event is posted and the student can say what became of it (the handler "
-                  "rejects it and logs the reason — it is not written). Testing only the happy path "
+                  "invalid event is posted and the student can say what became of it (the API still "
+                  "answers 200 because it only queues the event; the handler then rejects it and "
+                  "logs the reason — it is not written). Testing only the happy path "
                   "has half-met PC 3.3, which asks the student to confirm the application is "
                   "functioning.",
          given=1, blank_rows=4,
          table=(["Test", "What you sent", "What you expected", "What happened"],
                 [["Valid event", "a complete payload per the contract",
-                  "200 accepted, and one record in the table", ""],
+                  "200 received, and one record in the table", ""],
                  ["The record itself", "—", "all six fields present and correct", ""],
                  ["Duplicate event", "the same payload again, same event_id",
                   "no second record — the write is conditional", ""],
                  ["Invalid event", "a payload missing a required field",
-                  "rejected and logged; nothing written", ""]]),
+                  "200 received, then rejected and logged by the function; nothing written", ""]]),
          evidence=["the request and its response",
                    "the record in the table",
                    "the function log showing the rejection of the invalid event"]),
@@ -788,6 +799,13 @@ def render_supplied(doc, h1, h2, intro=None, datastore=None, handler=None, contr
              "needs from your infrastructure is summarised here and confirmed in task 11.",
         italic=True, size=9.5, colour=R.GREY, after=6)
     R.settings_table(doc, handler or HANDLER_SUMMARY)
+    # Only AT2's own handler carries a paste-ready block; the practice sheet passes its own
+    # handler summary and its code is published on the scenario site.
+    if handler is None:
+        R.p(doc, "The code as the Code property of your Lambda function — paste this into your "
+                 "own template, under the function's Properties.",
+            italic=True, size=9.5, colour=R.GREY, after=6)
+        R.code(doc, HANDLER_CODE_BLOCK)
     h2("The webhook contract")
     R.p(doc, f"The single integration point between the {producer} and your service.",
         italic=True, size=9.5, colour=R.GREY, after=6)

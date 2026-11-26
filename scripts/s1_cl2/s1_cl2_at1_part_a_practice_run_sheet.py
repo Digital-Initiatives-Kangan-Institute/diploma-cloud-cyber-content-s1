@@ -547,7 +547,7 @@ DESIGN = [
                   "makes the rest of the contract answerable — everything below is about one "
                   "call going one way."],
                  ["Call", "", ""], ["Payload", "", ""], ["Success response", "", ""],
-                 ["Failure response", "", ""], ["Duplicates", "", ""]]),
+                 ["Invalid event", "", ""], ["Duplicates", "", ""]]),
          consider=["What does the service tell the LMS on success — that the event was STORED, or "
                    "that it was RECEIVED? Those are different promises, and only one of them "
                    "keeps the decoupling you designed.",
@@ -555,7 +555,9 @@ DESIGN = [
                    "record being written? Which field makes that possible?",
                    "A contract someone can build against names types, not just fields. What type "
                    "is the timestamp, and in which time zone?",
-                   "What happens to a malformed request? 'It fails' is not a contract.",
+                   "What happens to an event that breaks the contract — and where is it checked? "
+                   "If the queue sits in front of the check, what can the response promise? "
+                   "'It fails' is not a contract.",
                    "Read your contract back and ask: does the LMS need to know anything about the "
                    "queue, the function or the store? If it does, the coupling is not as loose as "
                    "you think."]),

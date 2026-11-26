@@ -157,7 +157,7 @@ be pinned.
 - [BESPOKE] Test by the observable outcome
   - Send a real event through the contract and find the record in the store — that is the test.
   - A success response only says the front door accepted it; the pipeline behind is asynchronous.
-  - Test the unhappy path too: an invalid event should be turned away, and no bad record written.
+  - Test the unhappy path too: an invalid event still gets a 200, then the function rejects it — no bad record written.
   image: none
   notes:
     Workbook task 15. The 200-is-not-proof point is the heart of it — walk from response to stored record every time.
@@ -188,7 +188,7 @@ be pinned.
     Task 16 is honest history, not hypotheticals — what broke for them, found in their own notes and logs.
 - [TAKEAWAYS] Section 4 · Prove and fix
   - The stored record is the proof; the response code is not.
-  - Invalid events turned away is half the test.
+  - Invalid events rejected and never stored is half the test.
   - The logs name the cause; the notes become the troubleshooting record.
   image: none
 

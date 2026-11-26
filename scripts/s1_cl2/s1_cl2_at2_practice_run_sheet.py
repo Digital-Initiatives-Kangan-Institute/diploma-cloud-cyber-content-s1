@@ -150,7 +150,9 @@ WEBHOOK_CONTRACT = [
     '  "module_ref":  "ICTCLD-DR-01"           # the LMS module the action related to',
     "}",
     "",
-    "Responses:   200 = accepted and queued for writing      400 = malformed request",
+    "Response:    200 = received and queued for writing",
+    "             The API does not check the body. The function checks each event as it",
+    "             reads the queue; an invalid event is rejected and logged, never written.",
 ]
 
 HANDLER_SUMMARY = [
@@ -568,7 +570,7 @@ TASKS = [
          given=1, blank_rows=5, exemplar=1,
          table=(["Test", "What you sent", "What you expected", "What happened"],
                 [["Valid event", "a complete payload per the contract",
-                  "200 accepted, and one record in the table",
+                  "200 received, and one record in the table",
                   "Fill in what actually happened, not what should have. The gap between those "
                   "two columns is where every useful thing in task 16 comes from."],
                  ["The record itself", "", "", ""],
@@ -583,7 +585,9 @@ TASKS = [
                  "should be there within a few seconds.",
                  "Send the exact same command again, unchanged. Check the table — there should "
                  "still be ONE record.",
-                 "Now send one with \"action\":\"deleted_everything\" and a new activity_id.",
+                 "Now send one with \"action\":\"deleted_everything\" and a new activity_id. The "
+                 "API still answers 200 — it only queues the event; the function does the "
+                 "checking.",
                  "Check the table (nothing new should appear) and then check the function's log: "
                  "Lambda → Monitor → View CloudWatch logs → the most recent log stream.",
                  "Screenshot the request and response, the record in the table, and the log line "
