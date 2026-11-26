@@ -44,13 +44,15 @@ class FakeResource:
     def __init__(self, table):
         self._table = table
 
-    def Table(self, _name):
+    def Table(self, name):
+        self._table.name = name
         return self._table
 
 
 @pytest.fixture
 def table(monkeypatch):
     t = FakeTable()
+    monkeypatch.setenv("AUDIT_TABLE", "yat-audit-dev")
     monkeypatch.setattr(handler.boto3, "resource", lambda _svc: FakeResource(t))
     return t
 
@@ -106,3 +108,14 @@ def test_batch_mixed(table):
     ))
     assert result == {"processed": 2, "skipped": 0, "rejected": 1}
     assert table.scan()["Count"] == 2
+
+
+def test_writes_to_the_table_named_by_audit_table(table):
+    handler.handler(_event(_valid()))
+    assert table.name == "yat-audit-dev"
+
+
+def test_unset_audit_table_fails_naming_it(table, monkeypatch):
+    monkeypatch.delenv("AUDIT_TABLE")
+    with pytest.raises(KeyError, match="AUDIT_TABLE"):
+        handler.handler(_event(_valid()))

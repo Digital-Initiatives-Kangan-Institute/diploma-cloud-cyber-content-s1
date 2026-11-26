@@ -172,7 +172,8 @@ HANDLER_SUMMARY = [
     ("Data flow", "HTTP API  →  SQS queue  →  this Lambda  →  DynamoDB table"),
     ("Idempotency", "event_id is the partition key and the write is conditional, so a "
                     "re-delivered message is skipped rather than duplicated"),
-    ("What it needs from you", "an environment variable AUDIT_TABLE holding the table name, and "
+    ("What it needs from you", "an environment variable AUDIT_TABLE holding the table name — it "
+                               "has no fallback name, so without it the function fails — and "
                                "permission to write to that table"),
     ("Runtime note", "boto3 is provided by the Lambda runtime — there are no dependencies to "
                      "package"),
@@ -446,10 +447,11 @@ TASKS = [
          table=(["What the code needs", "Where you found it", "What your template must provide"],
                 [["To be triggered by queue messages", "the handler reads event['Records']",
                   "an event source mapping from the queue to the function"],
-                 ["The table name", "os.environ.get('AUDIT_TABLE')",
+                 ["The table name", "os.environ['AUDIT_TABLE']",
                   "an environment variable set from the provided stack's export"],
                  ["Permission to write to the table", "table.put_item(...)",
-                  "a role allowing write access to that table"],
+                  "an execution role that can write to it — in the Learner Lab, LabRole by its "
+                  "ARN, since you cannot create roles there"],
                  ["A Python 3.12 runtime", "the module docstring; boto3 is supplied by the runtime",
                   "the runtime setting — no dependency packaging"],
                  ["Something to receive the HTTP call", "the webhook contract — POST to an endpoint",
@@ -458,16 +460,20 @@ TASKS = [
     dict(n=12, title="Author your template",
          prompt="Write the infrastructure-as-code template that deploys the microservice. It "
                 "provisions the API, the queue and the function, sets the function's environment "
-                "variable from the provided stack's export, and grants the permissions the function "
-                "needs. Record the structure of what you wrote — the actual file is submitted with "
-                "this worksheet.",
+                "variable from the provided stack's export — it does not create a table of its own "
+                "— and gives the function and the API the role they run as. In the Learner Lab you "
+                "cannot create roles: use the lab-provided LabRole by its ARN. Record the structure "
+                "of what you wrote — the actual file is submitted with this worksheet.",
          uoc=["ICTCLD505 PC 3.1", "ICTCLD505 PC 3.2", "ICTCLD505 KE 5", "ICTCLD505 KE 9"],
          standard="the template provisions a set of RELATED resources — API, queue, function, "
                   "permissions — rather than one resource, and connects to the provided store "
                   "through its export or an equivalent parameter. KE 9 (industry standard practices) "
                   "is evidenced by the template being structured and readable: named parameters, "
                   "sensible logical IDs, described outputs. A template that hard-codes the table "
-                  "name has not connected to the provided stack the way task 11 established.",
+                  "name, or creates a second table of its own, has not connected to the provided "
+                  "stack the way task 11 established. Passing LabRole rather than defining a role "
+                  "is the Learner Lab constraint, not a gap; a student who can say what a "
+                  "least-privilege role would hold outside the lab has shown the practice.",
          given=1, blank_rows=6,
          table=(["Section of your template", "What you put in it", "Why"],
                 [["Parameters", "EnvName, matching the provided stack",
@@ -480,8 +486,10 @@ TASKS = [
                   "the processor; the code is provided, the infrastructure is yours"],
                  ["Environment variable", "AUDIT_TABLE, from the provided stack's export",
                   "how the function finds the table without it being hard-coded"],
-                 ["Permissions", "write access to the table, and read from the queue",
-                  "least privilege — only what the handler actually does"]])),
+                 ["Permissions", "LabRole by its ARN, for the function and for the API's "
+                                 "integration with the queue",
+                  "the Learner Lab does not allow creating roles; outside it, a least-privilege "
+                  "role — write to the table, read from the queue, nothing else"]])),
 
     dict(n=13, title="Deploy your template",
          prompt="Deploy your own template. Expect it to take more than one attempt — that is normal "
@@ -549,14 +557,15 @@ TASKS = [
               "ICTCLD505 FS Problem solving"],
          standard="at least two genuine problems are recorded with the symptom, the diagnosis and "
                   "the fix, and the diagnosis shows a method — reading the log, checking the "
-                  "permission, testing the piece in isolation. Common real ones: the function lacks "
-                  "write permission, the event source mapping is missing so nothing is consumed, or "
-                  "the import name does not match the provided stack's export.",
+                  "configuration, testing the piece in isolation. Common real ones: AUDIT_TABLE is "
+                  "not set so the function fails on every message, the event source mapping is "
+                  "missing so nothing is consumed, or the import name does not match the provided "
+                  "stack's export.",
          given=1, blank_rows=5,
          table=(["Symptom", "How you diagnosed it", "The fix"],
                 [["Events accepted by the API but no record appears",
-                  "checked the function log — an access-denied error on the write",
-                  "added write permission on the table to the function's role"],
+                  "checked the function log — KeyError: 'AUDIT_TABLE' on every message",
+                  "set AUDIT_TABLE from the provided stack's export and redeployed"],
                  ["Nothing invokes the function at all",
                   "the queue has messages; the function has no invocations",
                   "the event source mapping between queue and function was missing"],

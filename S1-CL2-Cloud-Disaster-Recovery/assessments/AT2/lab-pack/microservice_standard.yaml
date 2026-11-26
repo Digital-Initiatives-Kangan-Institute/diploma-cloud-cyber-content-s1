@@ -1,0 +1,283 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  YAT audit-log microservice:
+  HTTP API -> SQS queue -> Lambda writer -> the provided DynamoDB audit table,
+  with a dead-letter queue and alarms. Writes to the table the provided data-store
+  stack exports - deploy that stack first, with the same EnvName.
+  STANDARD AWS ACCOUNT version: creates its own least-privilege roles, so tick
+  the IAM acknowledgement when deploying. (Learner Lab: use the learner-lab version.)
+
+Parameters:
+  EnvName:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+    Description: Environment suffix used in every resource name.
+  AlarmEmail:
+    Type: String
+    Default: ''
+    Description: Optional. Address notified when an alarm fires (the on-call YAT ICT address).
+  MaxReceiveCount:
+    Type: Number
+    Default: 3
+    MinValue: 1
+    Description: Failed processing attempts before a message moves to the dead-letter queue.
+
+Conditions:
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, '']]
+
+Resources:
+  # ---------------------------------------------------------------- queues
+  EventDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub 'yat-audit-events-dlq-${EnvName}'
+      MessageRetentionPeriod: 1209600   # 14 days - time to investigate abandoned events
+
+  EventQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub 'yat-audit-events-${EnvName}'
+      VisibilityTimeout: 90             # longer than the function timeout
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt EventDeadLetterQueue.Arn
+        maxReceiveCount: !Ref MaxReceiveCount
+
+  # ---------------------------------------------------------------- roles
+  WriterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: write-audit-table-read-queue
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !Sub
+                  - 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Table}'
+                  - Table:
+                      Fn::ImportValue: !Sub 'yat-audit-table-${EnvName}'
+              - Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes, sqs:ChangeMessageVisibility]
+                Resource: !GetAtt EventQueue.Arn
+
+  ApiToQueueRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - { Effect: Allow, Principal: { Service: apigateway.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: send-to-queue
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt EventQueue.Arn
+
+  # ---------------------------------------------------------------- function
+  AuditWriter:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub 'yat-audit-writer-${EnvName}'
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt WriterRole.Arn
+      Timeout: 15
+      Environment:
+        Variables:
+          AUDIT_TABLE:
+            Fn::ImportValue: !Sub 'yat-audit-table-${EnvName}'   # the provided store's export
+      Code:
+        ZipFile: |
+          """YAT audit-log microservice — SQS-triggered writer Lambda.
+
+          Reads access-event messages from the SQS queue and appends each as an immutable
+          audit record to the DynamoDB table. Idempotent: event_id is the partition key and a
+          conditional put means a re-delivered message is skipped rather than duplicated.
+
+          Data flow:  HTTP API  ->  SQS  ->  (this Lambda)  ->  DynamoDB
+
+          Runtime: python3.12 (boto3 is provided by the Lambda runtime — no dependencies to package).
+          Environment:
+              AUDIT_TABLE   the DynamoDB table name (set by the CloudFormation stack).
+          """
+          import json
+          import os
+
+          import boto3
+          from botocore.exceptions import ClientError
+
+          VALID_COHORTS = {"AU", "IN"}
+          VALID_EVENT_TYPES = {"login", "course_access", "assessment_view"}
+          REQUIRED_FIELDS = ("event_id", "occurred_at", "user_ref", "cohort", "event_type", "source_ip")
+
+
+          def _validate(record):
+              """Return (ok, reason). Rejects anything that isn't a well-formed access event."""
+              for field in REQUIRED_FIELDS:
+                  if not record.get(field):
+                      return False, f"missing required field: {field}"
+              if record["cohort"] not in VALID_COHORTS:
+                  return False, f"invalid cohort: {record['cohort']}"
+              if record["event_type"] not in VALID_EVENT_TYPES:
+                  return False, f"invalid event_type: {record['event_type']}"
+              return True, ""
+
+
+          def handler(event, context=None):
+              """SQS event handler. Returns a small summary (and logs it) for observability."""
+              table = boto3.resource("dynamodb").Table(os.environ["AUDIT_TABLE"])
+              processed = skipped = rejected = 0
+
+              for message in event.get("Records", []):
+                  try:
+                      body = json.loads(message["body"])
+                  except (KeyError, json.JSONDecodeError):
+                      rejected += 1
+                      print("reject: message body is not valid JSON")
+                      continue
+
+                  ok, reason = _validate(body)
+                  if not ok:
+                      rejected += 1
+                      print(f"reject: {reason}")
+                      continue
+
+                  item = {field: body[field] for field in REQUIRED_FIELDS}
+                  try:
+                      table.put_item(Item=item, ConditionExpression="attribute_not_exists(event_id)")
+                      processed += 1
+                  except ClientError as exc:
+                      if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                          skipped += 1  # already written — idempotent re-delivery
+                      else:
+                          raise  # a real failure: let SQS retry / send to the DLQ
+
+              summary = {"processed": processed, "skipped": skipped, "rejected": rejected}
+              print(json.dumps(summary))
+              return summary
+
+  QueueTrigger:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt EventQueue.Arn
+      FunctionName: !Ref AuditWriter
+      BatchSize: 10
+
+  # ---------------------------------------------------------------- HTTP API
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub 'yat-audit-api-${EnvName}'
+      ProtocolType: HTTP
+
+  SendToQueue:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationSubtype: SQS-SendMessage
+      PayloadFormatVersion: '1.0'
+      CredentialsArn: !GetAtt ApiToQueueRole.Arn
+      RequestParameters:
+        QueueUrl: !Ref EventQueue
+        MessageBody: $request.body
+
+  PostEventRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /'
+      Target: !Sub 'integrations/${SendToQueue}'
+
+  DefaultStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+
+  # ---------------------------------------------------------------- monitoring
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub 'yat-audit-alarms-${EnvName}'
+      Subscription: !If
+        - HasAlarmEmail
+        - [{ Protocol: email, Endpoint: !Ref AlarmEmail }]
+        - !Ref AWS::NoValue
+
+  QueueBacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'yat-audit-backlog-${EnvName}'
+      AlarmDescription: Events are arriving but not being written to the audit store.
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - { Name: QueueName, Value: !GetAtt EventQueue.QueueName }
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 300
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  WriterErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'yat-audit-writer-errors-${EnvName}'
+      AlarmDescription: The writer is failing; messages will end up in the dead-letter queue.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - { Name: FunctionName, Value: !Ref AuditWriter }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  DeadLetterAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'yat-audit-dlq-${EnvName}'
+      AlarmDescription: Events have been abandoned after retries and need manual attention.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - { Name: QueueName, Value: !GetAtt EventDeadLetterQueue.QueueName }
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+Outputs:
+  ApiEndpoint:
+    Description: POST access events here, per the webhook contract.
+    Value: !GetAtt HttpApi.ApiEndpoint
+  EventQueueUrl:
+    Description: The queue between the API and the writer.
+    Value: !Ref EventQueue
+  DeadLetterQueueUrl:
+    Description: Events abandoned after MaxReceiveCount failed attempts.
+    Value: !Ref EventDeadLetterQueue
+  WriterFunctionName:
+    Description: The Lambda that writes events to the audit table.
+    Value: !Ref AuditWriter

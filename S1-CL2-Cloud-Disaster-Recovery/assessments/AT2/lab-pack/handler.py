@@ -35,7 +35,7 @@ def _validate(record):
 
 def handler(event, context=None):
     """SQS event handler. Returns a small summary (and logs it) for observability."""
-    table = boto3.resource("dynamodb").Table(os.environ.get("AUDIT_TABLE", "yat-audit-log"))
+    table = boto3.resource("dynamodb").Table(os.environ["AUDIT_TABLE"])
     processed = skipped = rejected = 0
 
     for message in event.get("Records", []):

@@ -165,8 +165,9 @@ HANDLER_SUMMARY = [
                    "open_course or submit_assessment. Anything else is rejected and logged."),
     ("Idempotency", "activity_id is the partition key and the write is conditional, so a "
                     "re-delivered message is skipped rather than duplicated"),
-    ("What it needs from you", "an environment variable ACTIVITY_TABLE holding the table name, "
-                               "and permission to write to that table"),
+    ("What it needs from you", "an environment variable ACTIVITY_TABLE holding the table name — "
+                               "it has no fallback name, so without it the function fails — and "
+                               "permission to write to that table"),
     ("Runtime note", "boto3 is provided by the Lambda runtime — there are no dependencies to "
                      "package"),
 ]
@@ -611,7 +612,7 @@ TASKS = [
          given=1, blank_rows=6, exemplar=1,
          table=(["Symptom", "How you diagnosed it", "The fix"],
                 [["Events accepted by the API but no record appears",
-                  "checked the function's log and found an access-denied error on the write",
+                  "checked the function's log and found KeyError: 'ACTIVITY_TABLE' on every message",
                   "The middle column is the task. 'It was broken so I fixed it' records nothing "
                   "useful; naming what you looked at and what it told you is a method someone "
                   "else could follow."],
